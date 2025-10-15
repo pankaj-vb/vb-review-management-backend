@@ -13,6 +13,7 @@ const connection = mysql.createConnection({
 
 connection.connect((err) => {
   if (err) {
+    console.log(`DB Connection http://${process.env.DB_HOST}:${process.env.DB_USER}:${process.env.DB_NAME}`);
     console.error('Database connection failed:', err.stack);
     return;
   }
