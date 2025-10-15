@@ -1,0 +1,258 @@
+// src/models/Feedback.ts
+import connection from '../config/db';
+import { FeedbackSubmission } from '../types/FeedbackSubmission';
+
+// Utility to promisify connection.query
+function query(sql: string, params?: any[]): Promise<any> {
+  return new Promise((resolve, reject) => {
+    connection.query(sql, params || [], (err, results) => {
+      if (err) return reject(err);
+      resolve(results);
+    });
+  });
+}
+
+const FeedbackSubmissionModel = {
+
+  /**
+ * Creates a new feedback.
+ * @param  feedbackData - Data for new feedback
+ * @returns Promise with insert result
+ */
+  createFeedback: (feedbackData: any, callback: (err: Error | null, result?: any) => void) => {
+
+    const checkQuery = `
+    SELECT feedback_id FROM feedback_submissions
+    WHERE uid = ? AND feedback_cycle_id = ?
+  `;
+
+    // calculate the aggregate value
+    const weightedScore = (
+      feedbackData.projects * 0.40 +
+      feedbackData.core_skills * 0.15 +
+      feedbackData.innovation * 0.15 +
+      feedbackData.team_dynamics * 0.15 +
+      feedbackData.org_impact * 0.15
+    );
+
+    const aggregate = Math.round(weightedScore * 25);
+
+    connection.query(checkQuery, [feedbackData.uid, feedbackData.cycle_id], (checkErr: Error | null, checkResult?: any) => {
+      if (checkErr) {
+        return callback(checkErr);
+      }
+
+      if (checkResult && checkResult.length > 0) {
+        // Feedback already exists, perform update
+        const updateQuery = `
+        UPDATE feedback_submissions
+        SET assessment_for = ?, projects = ?, core_skills = ?, innovation = ?,
+            team_dynamics = ?, org_impact = ?, aggregate = ?, comments = ?,
+            status = ?, is_normalized = ?, normalization_reason_id = ?
+        WHERE uid = ? AND feedback_cycle_id = ?
+      `;
+
+        connection.query(
+          updateQuery,
+          [
+            feedbackData.assessment_for,
+            feedbackData.projects,
+            feedbackData.core_skills,
+            feedbackData.innovation,
+            feedbackData.team_dynamics,
+            feedbackData.org_impact,
+            aggregate,
+            feedbackData.comments,
+            feedbackData.status,
+            feedbackData.is_normalized,
+            feedbackData.normalization_reason_id,
+            feedbackData.uid,
+            feedbackData.cycle_id,
+          ],
+          (updateErr: Error | null, updateResult?: any) => {
+            callback(updateErr, updateResult);
+          }
+        );
+      } else {
+        // No existing feedback, perform insert
+        const insertQuery = `
+        INSERT INTO feedback_submissions
+        (uid, feedback_cycle_id, assessment_for, projects, core_skills,
+         innovation, team_dynamics, org_impact, aggregate, comments,
+         status, is_normalized, normalization_reason_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `;
+
+        connection.query(
+          insertQuery,
+          [
+            feedbackData.uid,
+            feedbackData.cycle_id,
+            feedbackData.assessment_for,
+            feedbackData.projects,
+            feedbackData.core_skills,
+            feedbackData.innovation,
+            feedbackData.team_dynamics,
+            feedbackData.org_impact,
+            aggregate,
+            feedbackData.comments,
+            feedbackData.status,
+            feedbackData.is_normalized,
+            feedbackData.normalization_reason_id,
+          ],
+          (insertErr: Error | null, insertResult?: any) => {
+            callback(insertErr, insertResult);
+          }
+        );
+      }
+    });
+  },
+
+
+  /**
+   * Finds a feedback by uid.
+   * @param uid - User uid for lookup
+   * @returns Promise resolving to User or undefined if not found
+   */
+  findFeedbackByUid: (uid: number, callback: (err: Error | null, result?: any) => void) => {
+    const queryStr = 'SELECT * FROM feedback_submissions WHERE uid = ?';
+
+    connection.query(
+      queryStr,
+      [uid],
+      (err: Error | null, result?: any) => {
+        callback(err, result);
+      }
+    );
+  },
+
+
+  /**
+   * Fetch feedback
+   * @param month
+   * @param year
+   * @param callback
+   */
+  fetchFeedback: (month: string, year: string, callback: (err: Error | null, result?: any) => void) => {
+    const queryStr = 'SELECT f.*, u.name FROM users u LEFT JOIN feedback_submissions f ON u.uid = f.uid WHERE MONTH(assessment_for) = ? AND YEAR(assessment_for) = ?';
+    connection.query(
+      queryStr,
+      [month, year],
+      (err: Error | null, result?: any) => {
+        callback(err, result);
+      }
+    );
+  },
+
+
+  /**
+ * Fetch all feedback for the users which are there
+ * in the department for the given cycle
+ * @param month
+ * @param year
+ * @param callback
+ */
+  fetchAllFeedback: (cycle_id: number, status: number | null, manager_uid: number | null, callback: (err: Error | null, result?: any) => void) => {
+    var queryStr = 'SELECT u.uid as user_id, u.employee_id, u.email, u.name, u.department_id, eg.grade_id, eg.grade_title, d.department_name, fs.*, nr.normalization_reason_title, um.manager_uid, um.name as manager_name FROM users u LEFT JOIN departments d on d.department_id = u.department_id LEFT JOIN employee_grade eg ON eg.grade_id = u.grade LEFT JOIN feedback_submissions fs ON fs.uid = u.uid LEFT JOIN users um ON um.uid = u.manager_uid LEFT JOIN normalization_reasons nr ON nr.id = fs.normalization_reason_id WHERE u.department_id IN (SELECT department_id FROM feedback_cycle_departments WHERE cycle_id = ?)';
+    var values = [cycle_id];
+
+    if (status && status !== 2) {
+      queryStr = 'SELECT u.uid as user_id, u.employee_id, u.email, u.name, u.department_id, eg.grade_id, eg.grade_title, d.department_name, fs.*, nr.normalization_reason_title, um.manager_uid, um.name as manager_name FROM users u LEFT JOIN departments d on d.department_id = u.department_id LEFT JOIN employee_grade eg ON eg.grade_id = u.grade LEFT JOIN feedback_submissions fs ON fs.uid = u.uid LEFT JOIN users um ON um.uid = u.manager_uid LEFT JOIN normalization_reasons nr ON nr.id = fs.normalization_reason_id WHERE u.department_id IN (SELECT department_id FROM feedback_cycle_departments WHERE cycle_id = ?) AND fs.status = ?';
+      values = [cycle_id, status];
+    }
+
+    if(manager_uid) {
+      queryStr += ' AND u.manager_uid = ?';
+      values = [...values, manager_uid];
+    }
+
+    connection.query(
+      queryStr,
+      values,
+      (err: Error | null, result?: any) => {
+        callback(err, result);
+      }
+    );
+  },
+
+  /**
+   * Update feedback for normalization
+   * @param normalizedData
+   * @param callback
+   */
+  updateFeedbackNormalization: (normalizedData: any, callback: (err: Error | null, result?: any) => void) => {
+
+    var queryStr = '';
+    var dataParam: any = [];
+    // If HR approves then update the hr_status only with
+    // the current values
+    if (Number(normalizedData.hr_status) == 2) {
+      queryStr = 'UPDATE feedback_submissions SET hr_status = ? WHERE uid = ? AND feedback_cycle_id = ?';
+      dataParam = [normalizedData.hr_status, normalizedData.uid, normalizedData.cycle_id];
+    } else {
+      // If HR adjusts then update the hr_status and normalized values
+      queryStr = 'UPDATE feedback_submissions SET hr_status = ?, is_normalized = ?, normalization_reason_id = ?, normalized_score = ? WHERE uid = ? AND feedback_cycle_id = ?';
+      dataParam = [normalizedData.hr_status, normalizedData.is_normalized, normalizedData.normalization_reason_id, normalizedData.normalized_score, normalizedData.uid, normalizedData.cycle_id];
+    }
+
+    connection.query(
+      queryStr,
+      dataParam,
+      (err: Error | null, result?: any) => {
+        callback(err, result);
+      }
+    );
+  },
+
+
+  /**
+   * fetch all the roles with employee count for the cycle_id
+   * @param cycle_id
+   * @param callback
+   */
+  fetchFeedbackRoles: (cycle_id: number, callback: (err: Error | null, result?: any) => void) => {
+    const queryStr = 'SELECT COUNT(u.uid) total_employees, d.department_id, d.department_name FROM feedback_submissions fs LEFT JOIN users u ON u.uid = fs.uid LEFT JOIN departments d ON d.department_id = u.department_id WHERE fs.feedback_cycle_id = ? GROUP BY d.department_id;';
+    connection.query(
+      queryStr,
+      [cycle_id],
+      (err: Error | null, result?: any) => {
+        callback(err, result);
+      }
+    );
+  },
+
+  /**
+   * Release Feedback
+   * @param releaseData
+   * @param callback
+   */
+  releaseEmpoyeeFeedback: (releaseData: any, callback: (err: Error | null, result?: any) => void) => {
+    const queryStr = 'UPDATE feedback_submissions SET is_released = 1 WHERE feedback_cycle_id = ?';
+    connection.query(
+      queryStr,
+      [releaseData.cycle_id],
+      (err: Error | null, result?: any) => {
+        callback(err, result);
+      }
+    );
+  }
+
+  /*
+
+  SELECT fcd.department_id FROM feedback_cycle_departments fcd WHERE cycle_id = 1
+
+
+
+  SELECT u.uid as user_id, u.name, fs.* FROM users u
+  LEFT JOIN feedback_cycle_departments fcd ON u.department_id = fcd.department_id
+  LEFT JOIN feedback_submissions fs ON fs.feedback_cycle_id = fcd.cycle_id
+  WHERE fcd.cycle_id = 1
+
+
+
+  */
+
+}
+
+
+export default FeedbackSubmissionModel;

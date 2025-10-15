@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const FeedbackEmailTempController_1 = require("../controllers/FeedbackEmailTempController");
+const router = (0, express_1.Router)();
+router.post('/api/email-template', FeedbackEmailTempController_1.createEmailTemplate);
+router.get('/api/email-templates', FeedbackEmailTempController_1.getAllEmailTemplates);
+router.put('/api/email-template/:id', FeedbackEmailTempController_1.updateEmailTemplate);
+router.delete('/api/email-template/:id', FeedbackEmailTempController_1.deleteEmailTemplate);
+exports.default = router;

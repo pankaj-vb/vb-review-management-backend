@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const DepartmentController_1 = require("../controllers/DepartmentController");
+const router = (0, express_1.Router)();
+router.post('/api/department', DepartmentController_1.createDepartment);
+router.get('/api/departments', DepartmentController_1.getAllDepartments);
+router.put('/api/department/:id', DepartmentController_1.updateDepartment);
+router.delete('/api/department/:id', DepartmentController_1.deleteDepartment);
+exports.default = router;

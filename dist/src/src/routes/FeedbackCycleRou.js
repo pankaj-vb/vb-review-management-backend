@@ -1,0 +1,11 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const FeedbackCycleController_1 = require("../controllers/FeedbackCycleController");
+const router = (0, express_1.Router)();
+router.post('/api/feedback-cycle', FeedbackCycleController_1.createFeedbackCycle);
+router.get('/api/feedback-cycles', FeedbackCycleController_1.getAllFeedbackCycles);
+router.get('/api/feedback-cycle-types', FeedbackCycleController_1.getAllFeedbackCycleTypes);
+router.put('/api/feedback-cycle/:id', FeedbackCycleController_1.updateFeedbackCycle);
+router.delete('/api/feedback-cycle/:id', FeedbackCycleController_1.deleteFeedbackCycle);
+exports.default = router;

@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const UserController_1 = require("../controllers/UserController");
+const router = (0, express_1.Router)();
+router.post('/api/user', UserController_1.createUser);
+router.put('/api/user/:uid', UserController_1.updateUser);
+router.get('/api/users', UserController_1.getAllUsers);
+router.get('/api/user/email/:email', UserController_1.findUserByEmail);
+router.get('/api/roles', UserController_1.getAllUsersRoles);
+router.get('/api/users/managers', UserController_1.getAllManagers);
+router.post('/api/auth/google', UserController_1.googleAuthLogin);
+exports.default = router;

@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const KRAController_1 = require("../controllers/KRAController");
+const router = (0, express_1.Router)();
+router.post('/api/kra', KRAController_1.createKRA);
+router.put('/api/kra/:id', KRAController_1.editKRA);
+router.delete('/api/kra/:id', KRAController_1.deleteKRA);
+router.get('/api/kras', KRAController_1.getAllKRAs);
+router.get('/api/kras/:id', KRAController_1.getDeparmentKRAs);
+router.get('/api/grades', KRAController_1.getAllGrades);
+exports.default = router;
